@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items"],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["testId", "category", "confidence", "evidence"],
+        "properties": {
+          "testId": { "type": "string" },
+          "category": { "type": "string", "enum": ["product_bug", "flaky_test", "environment", "broken_test"] },
+          "confidence": { "type": "integer", "minimum": 1, "maximum": 10 },
+          "evidence": { "type": "string", "description": "The log line, error or code line that justifies the category" }
+        }
+      }
+    }
+  }
+}

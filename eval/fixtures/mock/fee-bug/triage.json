@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "testId": "tests/transfer-ui.spec.ts:8", "category": "product_bug", "confidence": 9, "evidence": "Fee shown is \"12.99 USD\", expected \"3.99 USD\"; app.log 'quote created' has fee 12.99 for amountUsd 100" },
+    { "testId": "tests/transfer-ui.spec.ts:16", "category": "product_bug", "confidence": 8, "evidence": "Fails waiting for \"1728.18 MXN\"; the quote returned receiveMxn 1566.18, consistent with the wrong fee" },
+    { "testId": "tests/transfer-api.spec.ts:5", "category": "product_bug", "confidence": 9, "evidence": "Response has fee 12.99 and receiveMxn 1566.18, expected 3.99 and 1728.18" }
+  ]
+}

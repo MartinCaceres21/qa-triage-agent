@@ -1,0 +1,16 @@
+{
+  "testId": "tests/transfer-ui.spec.ts:8",
+  "score": 9,
+  "nextStep": "draft_bug",
+  "summary": "The fee for a 100 USD quote is 12.99 instead of 3.99 because the percentage fee is 10% instead of 1%.",
+  "evidence": ["app.log: {\"message\":\"quote created\",\"amountUsd\":100,\"fee\":12.99,\"rate\":18,\"receiveMxn\":1566.18}", "app/pricing.ts:2 export const FEE_PERCENT = 0.1;"],
+  "rootCause": { "file": "app/pricing.ts", "line": 2, "explanation": "FEE_PERCENT is 0.1 (10%); the expected fee for 100 USD is 2.99 + 1% = 3.99." },
+  "relatedKnownBug": null,
+  "bugDraft": {
+    "title": "Quote charges a 10% fee instead of 1%",
+    "steps": ["Request a quote for 100 USD", "Check the fee and the amount the recipient gets"],
+    "expected": "Fee 3.99 USD, recipient gets 1728.18 MXN",
+    "actual": "Fee 12.99 USD, recipient gets 1566.18 MXN",
+    "severity": "critical"
+  }
+}

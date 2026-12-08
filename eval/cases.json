@@ -1,0 +1,44 @@
+[
+  {
+    "id": "fee-bug",
+    "description": "The fee percentage is 10% instead of 1%.",
+    "expected": "product_bug",
+    "fault": [{ "file": "app/pricing.ts", "from": "FEE_PERCENT = 0.01", "to": "FEE_PERCENT = 0.1" }]
+  },
+  {
+    "id": "duplicate-transfer",
+    "description": "The idempotency lookup reads the wrong header, so a retry creates a second transfer.",
+    "expected": "product_bug",
+    "fault": [{ "file": "app/server.ts", "from": "transfersByKey.get(key)", "to": "transfersByKey.get(req.headers[\"x-idempotency-key\"] as string)" }]
+  },
+  {
+    "id": "limit-regression",
+    "description": "Someone 'fixed' BUG-7 by raising the limit, so 3000 USD is accepted.",
+    "expected": "product_bug",
+    "fault": [{ "file": "app/pricing.ts", "from": "MAX_AMOUNT_USD = 2999", "to": "MAX_AMOUNT_USD = 3000" }]
+  },
+  {
+    "id": "rate-service-down",
+    "description": "The app points to a rate service that is not running.",
+    "expected": "environment",
+    "fault": [],
+    "env": { "RATE_URL": "http://localhost:4999" }
+  },
+  {
+    "id": "flaky-fixed-wait",
+    "description": "The UI test uses a fixed wait and an assertion that does not wait; the rate service has 0-300 ms of jitter.",
+    "expected": "flaky_test",
+    "repeatEach": 4,
+    "fault": [{
+      "file": "tests/transfer-ui.spec.ts",
+      "from": "await expect(page.getByTestId(\"fee\")).toHaveText(\"3.99 USD\");",
+      "to": "await page.waitForTimeout(150);\n    expect(await page.getByTestId(\"fee\").textContent()).toBe(\"3.99 USD\");"
+    }]
+  },
+  {
+    "id": "broken-locator",
+    "description": "The test uses a test id that does not exist in the page.",
+    "expected": "broken_test",
+    "fault": [{ "file": "tests/transfer-ui.spec.ts", "from": "getByTestId(\"send\")", "to": "getByTestId(\"send-transfer\")" }]
+  }
+]

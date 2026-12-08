@@ -1,0 +1,58 @@
+{
+  "suites": [
+    {
+      "title": "transfer-ui.spec.ts",
+      "file": "transfer-ui.spec.ts",
+      "specs": [],
+      "suites": [
+        {
+          "title": "Transfer UI",
+          "file": "transfer-ui.spec.ts",
+          "specs": [
+            {
+              "title": "quote shows the fee and the amount the recipient gets",
+              "file": "transfer-ui.spec.ts",
+              "line": 8,
+              "tests": [
+                { "results": [{ "status": "passed", "duration": 900 }] },
+                {
+                  "results": [{
+                    "status": "failed",
+                    "duration": 1100,
+                    "error": { "message": "\u001b[31mExpected: \"3.99 USD\"\nReceived: \"\"\u001b[39m" },
+                    "attachments": [{ "name": "screenshot", "contentType": "image/png", "path": "artifacts/test-results/quote/test-failed-1.png" }]
+                  }]
+                }
+              ]
+            },
+            {
+              "title": "sending a transfer shows the confirmation",
+              "file": "transfer-ui.spec.ts",
+              "line": 16,
+              "tests": [{ "results": [{ "status": "passed", "duration": 1500 }] }]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "transfer-api.spec.ts",
+      "file": "transfer-api.spec.ts",
+      "specs": [],
+      "suites": [
+        {
+          "title": "Transfer API",
+          "file": "transfer-api.spec.ts",
+          "specs": [
+            {
+              "title": "rejects amounts above the 2999 USD limit",
+              "file": "transfer-api.spec.ts",
+              "line": 12,
+              "tests": [{ "results": [{ "status": "failed", "duration": 40, "errors": [{ "message": "Expected: 400\nReceived: 200" }] }] }]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

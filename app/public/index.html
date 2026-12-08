@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Send money to Mexico</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 420px; margin: 40px auto; }
+  label { display: block; margin-top: 12px; }
+  input, button { font-size: 16px; padding: 6px; }
+  .row { margin-top: 8px; }
+  .error { color: #b00020; }
+</style>
+</head>
+<body>
+<h1>Send money to Mexico</h1>
+
+<label>Amount (USD) <input data-testid="amount" type="number" min="1"></label>
+<button data-testid="get-quote">Get quote</button>
+
+<div class="row">Fee: <span data-testid="fee"></span></div>
+<div class="row">Recipient gets: <span data-testid="receive-amount"></span></div>
+
+<label>Recipient name <input data-testid="recipient"></label>
+<button data-testid="send">Send</button>
+
+<p data-testid="confirmation"></p>
+<p class="error" data-testid="error"></p>
+
+<script>
+  const $ = (id) => document.querySelector(`[data-testid="${id}"]`);
+  const idempotencyKey = crypto.randomUUID();
+
+  async function post(path, body, headers = {}) {
+    const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    return data;
+  }
+
+  $("get-quote").addEventListener("click", async () => {
+    $("error").textContent = "";
+    try {
+      const q = await post("/api/quote", { amountUsd: Number($("amount").value) });
+      $("fee").textContent = `${q.fee.toFixed(2)} USD`;
+      $("receive-amount").textContent = `${q.receiveMxn.toFixed(2)} MXN`;
+    } catch (e) {
+      $("error").textContent = e.message;
+    }
+  });
+
+  $("send").addEventListener("click", async () => {
+    $("error").textContent = "";
+    try {
+      const t = await post("/api/transfers", { amountUsd: Number($("amount").value), recipient: $("recipient").value }, { "idempotency-key": idempotencyKey });
+      $("confirmation").textContent = `Transfer ${t.id} completed. ${t.recipient} gets ${t.receiveMxn.toFixed(2)} MXN.`;
+    } catch (e) {
+      $("error").textContent = e.message;
+    }
+  });
+</script>
+</body>
+</html>
