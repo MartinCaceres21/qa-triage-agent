@@ -69,6 +69,14 @@ A new team has no history of labeled failures, so the eval makes its own. Each c
 | `flaky-fixed-wait` | Fixed wait plus an assertion that does not wait, against 0-300 ms of jitter | `flaky_test` |
 | `broken-locator` | The test uses a test id that does not exist | `broken_test` |
 
+**First run (Dec 2026, Claude Code on a Pro plan):** 11 of 11 failures classified correctly across the
+six cases (the fee bug ran in CI, the rest locally), and every product bug caught. Two results worth a
+look: in `limit-regression` the bug analysis dropped the score to 5 and asked whether the limit was
+raised on purpose when BUG-7 was fixed, instead of filing a bug; in `rate-service-down` it ruled out
+a product bug by recomputing the fee. These cases are easy (one obvious fault each), so 100% says the
+pipeline works, not that the agent is reliable. Harder cases come next: two faults at once, a flaky
+test that is really a slow dependency, and failures whose intent is ambiguous.
+
 Each case runs on a copy of the app with the fault applied, so the agent never sees the answer. The
 eval reports accuracy and, separately, how many product bugs the agent caught. Next steps: more cases
 per category, and real failures labeled by a QA once the agent runs in shadow mode.
