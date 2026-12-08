@@ -4,8 +4,11 @@
   "private": true,
   "type": "module",
   "description": "An AI agent that triages Playwright regression failures and analyzes the ones that look like product bugs.",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
+    "typecheck": "tsc -p .",
     "test": "playwright test",
     "test:unit": "node --test \"triage/**/*.test.ts\" \"eval/**/*.test.ts\"",
     "triage": "node triage/run-triage.ts",
@@ -13,6 +16,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",
-    "@types/node": "^24.0.0"
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2"
   }
 }

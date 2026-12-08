@@ -22,7 +22,10 @@ jobs:
 
       - run: npm ci
 
-      - name: Unit tests (collect, validation, eval scoring)
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests (collect, validation, grouping, eval scoring)
         run: npm run test:unit
 
       - run: npx playwright install --with-deps chromium
