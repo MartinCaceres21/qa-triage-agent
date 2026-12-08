@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import { collectFailures, type PwReport } from "./collect.ts";
 import { runClaude } from "./claude.ts";
 import { validateBugAnalysis, validateTriage, type BugAnalysis, type Triage } from "./validate.ts";
+import { groupByRootCause } from "./group.ts";
 
 const HERE = import.meta.dirname;
 const ROOT = resolve(HERE, "..");
@@ -66,26 +67,51 @@ for (const item of triage.items.filter((i) => i.category === "product_bug")) {
   analyses.push(analysis);
 }
 
-// Report
-writeFileSync(join(artifacts, "triage-report.json"), JSON.stringify({ triage, analyses }, null, 2));
+// Report: proposed bugs grouped by root cause first, then the per-test detail.
+const bugs = groupByRootCause(analyses);
+const questions = analyses.filter((a) => a.nextStep === "ask_question");
+const reconsidered = analyses.filter((a) => a.nextStep === "reconsider");
+const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
+
+writeFileSync(join(artifacts, "triage-report.json"), JSON.stringify({ triage, bugs, analyses }, null, 2));
 const lines = [
   "# Triage report",
   "",
   "| Test | Category | Confidence | Evidence |",
   "|---|---|---|---|",
-  ...triage.items.map((i) => `| ${i.testId} | ${i.category} | ${i.confidence}/10 | ${i.evidence.replace(/\|/g, "\\|").replace(/\n/g, " ")} |`),
+  ...triage.items.map((i) => `| ${i.testId} | ${i.category} | ${i.confidence}/10 | ${cell(i.evidence)} |`),
   "",
+  `## Proposed bugs (${bugs.length}) · each needs a QA's OK before it is reported`,
+  "",
+  ...bugs.flatMap((b, n) => [
+    `### ${n + 1}. ${b.draft.title} (${b.draft.severity}, score ${b.score}/10)`,
+    "",
+    b.rootCause ? `**Root cause:** \`${b.rootCause.file}:${b.rootCause.line}\`. ${b.rootCause.explanation}` : "**Root cause:** not found.",
+    "",
+    `**Affected tests (${b.tests.length}):** ${b.tests.map((t) => `\`${t}\``).join(", ")}`,
+    "",
+    `**Expected:** ${b.draft.expected}`,
+    "",
+    `**Actual:** ${b.draft.actual}`,
+    "",
+    "**Steps:**",
+    ...b.draft.steps.map((step, i) => `${i + 1}. ${step}`),
+    "",
+    b.relatedKnownBug ? `**Related known bug:** ${b.relatedKnownBug}` : "",
+    "",
+  ]),
+  ...(questions.length ? ["## Questions for the team", "", ...questions.map((a) => `- \`${a.testId}\` (score ${a.score}/10): ${a.question}`), ""] : []),
+  ...(reconsidered.length ? ["## Looked like bugs, but the evidence says otherwise", "", ...reconsidered.map((a) => `- \`${a.testId}\` (score ${a.score}/10): ${a.summary}`), ""] : []),
+  ...(analyses.length ? ["## Analysis per test", ""] : []),
   ...analyses.flatMap((a) => [
-    `## ${a.testId} · score ${a.score}/10 · ${a.nextStep}`,
+    `### ${a.testId} · score ${a.score}/10 · ${a.nextStep}`,
     "",
     a.summary,
     "",
-    a.rootCause ? `**Root cause:** \`${a.rootCause.file}:${a.rootCause.line}\`. ${a.rootCause.explanation}` : "**Root cause:** not found.",
-    a.relatedKnownBug ? `**Related known bug:** ${a.relatedKnownBug}` : "",
-    a.question ? `**Question for the team:** ${a.question}` : "",
-    a.bugDraft ? `**Bug draft (needs a QA's OK before it is reported):** ${a.bugDraft.title} (${a.bugDraft.severity})` : "",
+    ...a.evidence.map((e) => `- ${e}`),
     "",
   ]),
 ];
 writeFileSync(join(artifacts, "triage-report.md"), lines.filter((l, i, all) => !(l === "" && all[i - 1] === "")).join("\n"));
-console.log(`\n✓ Report written to ${join(artifacts, "triage-report.md")}`);
+const summary = `${triage.items.length} failure(s), ${bugs.length} proposed bug(s), ${questions.length} question(s)`;
+console.log(`\n✓ ${summary}. Report written to ${join(artifacts, "triage-report.md")}`);
