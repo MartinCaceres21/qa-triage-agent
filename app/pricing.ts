@@ -1,5 +1,5 @@
 export const FEE_FIXED_USD = 2.99;
-export const FEE_PERCENT = 0.01;
+export const FEE_PERCENT = 0.1;
 export const MIN_AMOUNT_USD = 1;
 export const MAX_AMOUNT_USD = 2999;
 
