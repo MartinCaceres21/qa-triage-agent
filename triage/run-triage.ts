@@ -7,7 +7,8 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { collectFailures, type PwReport } from "./collect.ts";
 import { runClaude } from "./claude.ts";
-import { validateBugAnalysis, validateTriage, type BugAnalysis, type Triage } from "./validate.ts";
+import { checkKnownBugs, validateBugAnalysis, validateTriage, type BugAnalysis, type Triage } from "./validate.ts";
+import { trackerFromEnv, type Bug } from "../tracker/backend.ts";
 import { groupByRootCause } from "./group.ts";
 
 const HERE = import.meta.dirname;
@@ -67,6 +68,17 @@ for (const item of triage.items.filter((i) => i.category === "product_bug")) {
   analyses.push(analysis);
 }
 
+// Every known bug the analyses cite must exist in the tracker.
+const known = await checkKnownBugs(analyses, trackerFromEnv());
+if (known.errors.length) fail("known bugs", known.errors);
+
+// An open known bug means "update that ticket"; a fixed one means a regression. Decided here, not by the model.
+const knownLabel = (id: string | null) => {
+  const bug: Bug | undefined = id ? known.bugs.get(id) : undefined;
+  if (!bug) return "";
+  return bug.status === "open" ? `[Matches open ${bug.id}: update it, do not file a new bug] ` : `[Regression of fixed ${bug.id}] `;
+};
+
 // Report: proposed bugs grouped by root cause first, then the per-test detail.
 const bugs = groupByRootCause(analyses);
 const questions = analyses.filter((a) => a.nextStep === "ask_question");
@@ -84,7 +96,7 @@ const lines = [
   `## Proposed bugs (${bugs.length}) · each needs a QA's OK before it is reported`,
   "",
   ...bugs.flatMap((b, n) => [
-    `### ${n + 1}. ${b.draft.title} (${b.draft.severity}, score ${b.score}/10)`,
+    `### ${n + 1}. ${knownLabel(b.relatedKnownBug)}${b.draft.title} (${b.draft.severity}, score ${b.score}/10)`,
     "",
     b.rootCause ? `**Root cause:** \`${b.rootCause.file}:${b.rootCause.line}\`. ${b.rootCause.explanation}` : "**Root cause:** not found.",
     "",
@@ -97,7 +109,7 @@ const lines = [
     "**Steps:**",
     ...b.draft.steps.map((step, i) => `${i + 1}. ${step}`),
     "",
-    b.relatedKnownBug ? `**Related known bug:** ${b.relatedKnownBug}` : "",
+    b.relatedKnownBug ? `**Related known bug:** ${b.relatedKnownBug} (${known.bugs.get(b.relatedKnownBug)?.status}): ${known.bugs.get(b.relatedKnownBug)?.title}` : "",
     "",
   ]),
   ...(questions.length ? ["## Questions for the team", "", ...questions.map((a) => `- \`${a.testId}\` (score ${a.score}/10): ${a.question}`), ""] : []),

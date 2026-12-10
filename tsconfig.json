@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["app", "tests", "triage", "eval", "playwright.config.ts"]
+  "include": ["app", "tests", "triage", "tracker", "eval", "playwright.config.ts"]
 }

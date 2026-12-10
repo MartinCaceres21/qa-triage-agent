@@ -19,7 +19,7 @@
         }
       ]
     },
-    "relatedKnownBug": { "anyOf": [{ "type": "null" }, { "type": "string" }] },
+    "relatedKnownBug": { "anyOf": [{ "type": "null" }, { "type": "string" }], "description": "The id of the known bug exactly as the tracker gives it (for example BUG-12), or null" },
     "question": { "type": "string" },
     "bugDraft": {
       "type": "object",
