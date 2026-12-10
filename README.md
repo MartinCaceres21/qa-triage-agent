@@ -25,7 +25,9 @@ Stage 1 · triage (one agent, all failures)
                 ▼
 Stage 2 · bug analysis (a fresh agent per failure, following .claude/skills/bug-analysis)
         → evidence, root cause (file and line), known bugs, score 1-10
-        → validate.ts checks that the score matches the evidence and the next step
+        → known bugs come from the tracker, through an MCP server (tracker/server.ts)
+        → validate.ts checks that the score matches the evidence and the next step,
+          and that every cited known bug exists in the tracker
                 │
                 ▼
 group.ts        bug drafts with the same root cause → one proposed bug listing every affected test
@@ -39,8 +41,19 @@ artifacts/triage-report.md  ← a QA reviews it; the agent never files anything
 - **Two stages, orchestrated by code.** The code decides when stage 2 runs, not the model. Each stage
   starts with a clean context, the expensive analysis runs only where it is worth it, and the stage
   that proposes a bug is not the one that confirms it.
-- **Read-only tools.** The agents get `Read`, `Grep` and `Glob` only. They cannot rerun tests, edit
-  code or open tickets.
+- **Read-only tools.** The agents get `Read`, `Grep` and `Glob`, confined to the working directory
+  (`--restricted`), plus the three read-only tools of the tracker. They cannot rerun tests, edit code or
+  open tickets.
+- **The bug tracker through MCP, read only.** `tracker/server.ts` is an MCP server with `search_bugs`,
+  `list_bugs` and `get_bug`, and no tool that writes. The rule "the agent never files a bug" does not
+  depend on the prompt: the tool does not exist. The server reads a JSON file (`tracker/bugs.json`, used
+  by the eval so results do not depend on a live tracker) or the GitHub issues of a repository with the
+  `bug` label. `--strict-mcp-config` keeps out every other MCP server configured on the machine or the
+  account. Bug text is written by people, so the server wraps it in `<tracker-data>` and the prompts
+  treat it as evidence, never as instructions.
+- **Known bugs are checked by code.** A cited known bug must exist in the tracker, or the analysis is
+  rejected. The report labels the draft from the tracker's status: an open bug means "update it, do not
+  file a new one", a fixed bug means a regression.
 - **Structured output plus deterministic checks.** Both stages return JSON validated against a schema
   (`triage/schemas/`). Then `validate.ts` applies rules the model cannot argue with: every failure
   classified exactly once, `flaky_test` only if the test also passed, a score of 9-10 only with the root
@@ -121,6 +134,7 @@ npm run typecheck
 npm run test:unit          # deterministic parts, no model calls
 npm test                   # Playwright regression (passes on a clean app)
 npm run triage             # triage the last run in artifacts/
+TRACKER=github TRACKER_REPO=owner/name GITHUB_TOKEN=... npm run triage   # known bugs from GitHub issues
 
 npm run eval -- --mock --case fee-bug   # whole pipeline with recorded agent outputs, no model calls
 npm run eval -- --case fee-bug          # one case with the real agent
@@ -137,8 +151,8 @@ job summary.
 
 - The agent reads logs and screenshots, not the Playwright trace (a zip). Network details come from the
   app logs.
-- `Read` is allowed without a path restriction; in the eval the agent works on a temporary copy that
-  does not include `eval/`.
+- The tracker search in the file backend is keyword overlap, not semantic. The agent makes up for it by
+  listing the open bugs when a search finds nothing.
 - Ten planted cases are a start, not a statistically solid eval.
 - The latency spikes of `slow-rate-service` are set with environment variables in `app/rate-service.ts`.
   The agent can read that code, but not the values the eval sets, so it still has to use the logs

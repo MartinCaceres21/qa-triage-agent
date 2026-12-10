@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Failure } from "./collect.ts";
-import { validateBugAnalysis, validateTriage, type BugAnalysis } from "./validate.ts";
+import { checkKnownBugs, validateBugAnalysis, validateTriage, type BugAnalysis } from "./validate.ts";
 
 const failure = (testId: string, passed: number, failed: number): Failure => ({ testId, title: testId, attempts: [], passed, failed });
 const failures = [failure("a:1", 0, 1), failure("b:2", 2, 2)];
@@ -54,4 +54,15 @@ test("rejects a 9 or 10 without the root cause in the code", () => {
 test("requires the question when the next step is to ask", () => {
   const errors = validateBugAnalysis(analysis({ score: 5, nextStep: "ask_question", bugDraft: undefined }));
   assert.deepEqual(errors, ["a:1: ask_question without the question"]);
+});
+
+test("a cited known bug must exist in the tracker", async () => {
+  const { FileTracker } = await import("../tracker/backend.ts");
+  const tracker = new FileTracker(new URL("../tracker/bugs.json", import.meta.url).pathname);
+  const analysis = (testId: string, relatedKnownBug: string | null): BugAnalysis => ({
+    testId, score: 9, nextStep: "draft_bug", summary: "s", evidence: ["e"], rootCause: null, relatedKnownBug,
+  });
+  const { errors, bugs } = await checkKnownBugs([analysis("a:1", "BUG-12"), analysis("b:2", "BUG-99"), analysis("c:3", null)], tracker);
+  assert.deepEqual(errors, ['b:2: related known bug "BUG-99" is not in the tracker']);
+  assert.equal(bugs.get("BUG-12")?.status, "open");
 });

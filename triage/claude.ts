@@ -2,10 +2,21 @@
 // subscription with no API key. Read-only tools: the agent can look, not change anything.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 export type ClaudeRun = { data: unknown; turns?: number; durationMs?: number };
 
-const READ_ONLY_TOOLS = "Read,Grep,Glob";
+const ROOT = resolve(import.meta.dirname, "..");
+const FILE_TOOLS = ["Read", "Grep", "Glob"];
+// The bug tracker, through our own MCP server (tracker/server.ts). It has no tool that writes.
+export const TRACKER_TOOLS = ["list_bugs", "search_bugs", "get_bug"].map((t) => `mcp__tracker__${t}`);
+
+function trackerMcpConfig(): string {
+  const env = Object.fromEntries(
+    ["TRACKER", "TRACKER_FILE", "TRACKER_REPO", "GITHUB_REPOSITORY", "GITHUB_TOKEN"].flatMap((k) => (process.env[k] ? [[k, process.env[k] as string]] : [])),
+  );
+  return JSON.stringify({ mcpServers: { tracker: { command: process.execPath, args: [join(ROOT, "tracker", "server.ts")], env } } });
+}
 
 export function runClaude(opts: { prompt: string; schemaFile: string; cwd: string; appendSystemPromptFile?: string; mockFile?: string }): ClaudeRun {
   if (opts.mockFile) return { data: JSON.parse(readFileSync(opts.mockFile, "utf8")) };
@@ -14,8 +25,13 @@ export function runClaude(opts: { prompt: string; schemaFile: string; cwd: strin
     "-p", opts.prompt,
     "--output-format", "json",
     "--json-schema", readFileSync(opts.schemaFile, "utf8"),
-    "--tools", READ_ONLY_TOOLS,
-    "--allowedTools", READ_ONLY_TOOLS,
+    // Restricted mode keeps the file tools inside cwd and ignores the user's own settings.
+    "--restricted",
+    "--tools", FILE_TOOLS.join(","),
+    // Only the tracker: not the MCP servers configured on this machine or account.
+    "--strict-mcp-config",
+    "--mcp-config", trackerMcpConfig(),
+    "--allowedTools", [...FILE_TOOLS, ...TRACKER_TOOLS].join(","),
   ];
   if (opts.appendSystemPromptFile) args.push("--append-system-prompt-file", opts.appendSystemPromptFile);
 

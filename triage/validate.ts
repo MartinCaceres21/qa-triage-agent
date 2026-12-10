@@ -1,5 +1,6 @@
 // Deterministic checks on what the agent returns. The agent proposes; these rules decide what is accepted.
 import type { Failure } from "./collect.ts";
+import type { Bug, Tracker } from "../tracker/backend.ts";
 
 export type Category = "product_bug" | "flaky_test" | "environment" | "broken_test";
 export type TriageItem = { testId: string; category: Category; confidence: number; evidence: string };
@@ -38,6 +39,20 @@ export function validateTriage(triage: Triage, failures: Failure[]): string[] {
     if (count > 1) errors.push(`${id}: classified ${count} times`);
   }
   return errors;
+}
+
+// The analysis may only cite a known bug that the tracker has: an invented id would send the QA to the
+// wrong ticket, or hide a new bug behind one that does not exist. Returns the cited bugs, by id.
+export async function checkKnownBugs(analyses: BugAnalysis[], tracker: Tracker): Promise<{ errors: string[]; bugs: Map<string, Bug> }> {
+  const errors: string[] = [];
+  const bugs = new Map<string, Bug>();
+  for (const a of analyses) {
+    if (a.relatedKnownBug === null) continue;
+    const bug = await tracker.get(a.relatedKnownBug);
+    if (bug) bugs.set(a.relatedKnownBug, bug);
+    else errors.push(`${a.testId}: related known bug "${a.relatedKnownBug}" is not in the tracker`);
+  }
+  return { errors, bugs };
 }
 
 export function validateBugAnalysis(a: BugAnalysis): string[] {

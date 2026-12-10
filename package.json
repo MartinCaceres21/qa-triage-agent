@@ -10,7 +10,7 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "playwright test",
-    "test:unit": "node --test \"triage/**/*.test.ts\" \"eval/**/*.test.ts\"",
+    "test:unit": "node --test \"triage/**/*.test.ts\" \"tracker/**/*.test.ts\" \"eval/**/*.test.ts\"",
     "triage": "node triage/run-triage.ts",
     "eval": "node eval/run-eval.ts"
   },
@@ -18,5 +18,9 @@
     "@playwright/test": "^1.57.0",
     "@types/node": "^24.0.0",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   }
 }
