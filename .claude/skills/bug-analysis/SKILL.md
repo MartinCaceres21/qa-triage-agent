@@ -19,6 +19,8 @@ Read everything that exists before forming an opinion.
 - **Screenshot:** if the failure has a screenshot attachment, look at it and compare it with what the test
   expected to see.
 - **Known bugs:** `docs/known-bugs.md`. If the failure matches an open bug, say which one.
+- **Intended changes:** `docs/changelog.md`. If the product changed this behavior on purpose, the test is
+  out of date, not the app.
 
 ## 2. Find the root cause in the code
 
