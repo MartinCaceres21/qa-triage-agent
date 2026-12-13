@@ -112,13 +112,30 @@ product bug caught. Three results worth a look:
   (`flaky_test` needs at least one pass), and the eval scored it as wrong. Now a run where an expected
   flaky test did not both pass and fail is not scored and spends no model calls.
 
-These results come from one run per case. `--runs` is the next step before saying the agent is reliable.
+**Repeated runs (13 Dec 2026, `--runs 3`, Claude Code on a Pro plan):** the four harder cases and
+`duplicate-transfer`, three runs each. Right in every run means every failure in the run was classified
+correctly and, where expected, the known bug was linked.
+
+| Case | Right in every run | Bug analysis score per run |
+|---|---|---|
+| `bug-plus-flaky` | 3/3 | 10, 10, 10 |
+| `slow-rate-service` | 3/3 | none (no product bug) |
+| `known-open-bug` | 3/3 | 9, 9, 9, BUG-12 linked every time |
+| `intended-fee-change` | 3/3 | none (no product bug) |
+| `duplicate-transfer` | 3/3 | 9, 8, 8 |
+
+The score moved between runs of `duplicate-transfer` while the next step stayed `draft_bug`. That is
+what score calibration (an expected range per case) is for. The other five cases still have one run
+each. The cases were built for this eval, so this says the agent is consistent on them, not that it is reliable
+on real failures.
 
 Each case runs on a copy of the app with the fault applied, so the agent never sees the answer. The
 eval reports accuracy and, separately, how many product bugs the agent caught. A case with an
 expected known bug also counts as wrong if the bug analysis does not link it. The model is not
 deterministic, so `--runs N` runs every case N times and reports how many runs were right for each
-case. One right run is not proof that the agent is reliable. Next steps: real failures labeled by a
+case. One right run is not proof that the agent is reliable. Each results file also records the commit, whether the
+prompts, schemas or skill had uncommitted changes, the Claude Code version and the models each run used,
+so a result is only compared with runs of the same instructions. Next steps: real failures labeled by a
 QA once the agent runs in shadow mode.
 
 ## Running it

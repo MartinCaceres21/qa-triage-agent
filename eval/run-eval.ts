@@ -34,6 +34,17 @@ if (!Number.isInteger(runs) || runs < 1) throw new Error(`--runs must be a posit
 const cases = (JSON.parse(readFileSync(join(ROOT, "eval", "cases.json"), "utf8")) as Case[]).filter((c) => !values.case || values.case.includes(c.id));
 if (values.case) for (const id of values.case) if (!cases.some((c) => c.id === id)) throw new Error(`unknown case "${id}"`);
 
+// Ties every result to the instructions that produced it: a score only compares with runs of the same version.
+function agentVersion() {
+  const git = (...args: string[]) => spawnSync("git", args, { cwd: ROOT, encoding: "utf8" }).stdout.trim();
+  const claude = values.mock ? null : spawnSync("claude", ["--version"], { encoding: "utf8" }).stdout.trim();
+  return {
+    commit: git("rev-parse", "--short", "HEAD"),
+    instructionsChanged: git("status", "--porcelain", "--", "triage/prompts", "triage/schemas", ".claude/skills") !== "",
+    claudeCode: claude,
+  };
+}
+
 function applyFault(workdir: string, fault: Case["fault"]) {
   for (const { file, from, to } of fault) {
     const path = join(workdir, file);
@@ -96,11 +107,12 @@ for (let run = 1; run <= runs; run++) {
       results.push({ ...base, predictions: [], error: noFailures ? "no test failed: the fault did not show up in this run" : "triage failed or produced no report (see output above)" });
       continue;
     }
-    const { triage, analyses } = JSON.parse(readFileSync(reportPath, "utf8")) as { triage: Triage; analyses: BugAnalysis[] };
+    const { triage, analyses, models } = JSON.parse(readFileSync(reportPath, "utf8")) as { triage: Triage; analyses: BugAnalysis[]; models?: string[] };
     results.push({
       ...base,
       predictions: triage.items.map((i) => ({ testId: i.testId, category: i.category })),
       analyses: analyses.map(({ testId, score, nextStep, relatedKnownBug }) => ({ testId, score, nextStep, relatedKnownBug })),
+      models: models ?? [],
     });
     console.log(`Workdir kept for inspection: ${workdir}`);
   }
@@ -125,5 +137,5 @@ if (runs > 1) {
 
 mkdirSync(join(ROOT, "eval", "results"), { recursive: true });
 const out = join(ROOT, "eval", "results", `${new Date().toISOString().replace(/[:.]/g, "-")}${values.mock ? "-mock" : ""}.json`);
-writeFileSync(out, JSON.stringify({ runs, results, summary }, null, 2));
+writeFileSync(out, JSON.stringify({ runs, agentVersion: agentVersion(), results, summary }, null, 2));
 console.log(`Saved to ${out}`);

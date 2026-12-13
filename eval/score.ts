@@ -11,6 +11,8 @@ export type CaseResult = {
   analyses?: Pick<BugAnalysis, "testId" | "score" | "nextStep" | "relatedKnownBug">[];
   // The open bug the analysis must link to, so nobody files a duplicate.
   expectedKnownBug?: string;
+  // Models Claude Code reported for this run. Empty with --mock.
+  models?: string[];
   error?: string;
 };
 

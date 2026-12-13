@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export type ClaudeRun = { data: unknown; turns?: number; durationMs?: number };
+export type ClaudeRun = { data: unknown; turns?: number; durationMs?: number; models: string[] };
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FILE_TOOLS = ["Read", "Grep", "Glob"];
@@ -19,7 +19,7 @@ function trackerMcpConfig(): string {
 }
 
 export function runClaude(opts: { prompt: string; schemaFile: string; cwd: string; appendSystemPromptFile?: string; mockFile?: string }): ClaudeRun {
-  if (opts.mockFile) return { data: JSON.parse(readFileSync(opts.mockFile, "utf8")) };
+  if (opts.mockFile) return { data: JSON.parse(readFileSync(opts.mockFile, "utf8")), models: [] };
 
   const args = [
     "-p", opts.prompt,
@@ -39,12 +39,13 @@ export function runClaude(opts: { prompt: string; schemaFile: string; cwd: strin
   if (res.error) throw res.error;
   if (res.status !== 0) throw new Error(`claude exited with ${res.status}: ${res.stderr || res.stdout}`);
 
-  const out = JSON.parse(res.stdout) as { is_error?: boolean; result?: string; structured_output?: unknown; num_turns?: number; duration_ms?: number };
+  const out = JSON.parse(res.stdout) as { is_error?: boolean; result?: string; structured_output?: unknown; num_turns?: number; duration_ms?: number; modelUsage?: Record<string, unknown> };
   if (out.is_error) throw new Error(`claude reported an error: ${out.result}`);
 
   // With --json-schema the validated object comes in structured_output; fall back to parsing the text.
   const data = out.structured_output ?? parseJsonFromText(out.result ?? "");
-  return { data, turns: out.num_turns, durationMs: out.duration_ms };
+  // Claude Code also calls a small model for its own housekeeping, so this can list more than one.
+  return { data, turns: out.num_turns, durationMs: out.duration_ms, models: Object.keys(out.modelUsage ?? {}) };
 }
 
 function parseJsonFromText(text: string): unknown {

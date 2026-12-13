@@ -48,6 +48,7 @@ const stage1 = runClaude({
   mockFile: mockFile("triage"),
 });
 const triage = stage1.data as Triage;
+const models = new Set(stage1.models);
 const triageErrors = validateTriage(triage, failures);
 if (triageErrors.length) fail("triage", triageErrors);
 
@@ -62,6 +63,7 @@ for (const item of triage.items.filter((i) => i.category === "product_bug")) {
     appendSystemPromptFile: join(ROOT, ".claude", "skills", "bug-analysis", "SKILL.md"),
     mockFile: mockFile(`bug-analysis-${slug(item.testId)}`),
   });
+  for (const m of stage2.models) models.add(m);
   const analysis = stage2.data as BugAnalysis;
   const errors = validateBugAnalysis(analysis);
   if (errors.length) fail(`bug analysis of ${item.testId}`, errors);
@@ -85,7 +87,7 @@ const questions = analyses.filter((a) => a.nextStep === "ask_question");
 const reconsidered = analyses.filter((a) => a.nextStep === "reconsider");
 const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
-writeFileSync(join(artifacts, "triage-report.json"), JSON.stringify({ triage, bugs, analyses }, null, 2));
+writeFileSync(join(artifacts, "triage-report.json"), JSON.stringify({ triage, bugs, analyses, models: [...models].sort() }, null, 2));
 const lines = [
   "# Triage report",
   "",
