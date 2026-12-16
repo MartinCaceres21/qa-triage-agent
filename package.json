@@ -12,7 +12,8 @@
     "test": "playwright test",
     "test:unit": "node --test \"triage/**/*.test.ts\" \"tracker/**/*.test.ts\" \"eval/**/*.test.ts\"",
     "triage": "node triage/run-triage.ts",
-    "eval": "node eval/run-eval.ts"
+    "eval": "node eval/run-eval.ts",
+    "trace": "node triage/trace-view.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0",

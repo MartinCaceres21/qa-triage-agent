@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-export type ClaudeRun = { data: unknown; turns?: number; durationMs?: number; models: string[] };
+export type ClaudeRun = { data: unknown; turns?: number; durationMs?: number; models: string[]; sessionId?: string };
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FILE_TOOLS = ["Read", "Grep", "Glob"];
@@ -43,13 +43,13 @@ export function runClaude(opts: { prompt: string; schemaFile: string; cwd: strin
   if (res.error) throw res.error;
   if (res.status !== 0) throw new Error(`claude exited with ${res.status}: ${res.stderr || res.stdout}`);
 
-  const out = JSON.parse(res.stdout) as { is_error?: boolean; result?: string; structured_output?: unknown; num_turns?: number; duration_ms?: number; modelUsage?: Record<string, unknown> };
+  const out = JSON.parse(res.stdout) as { is_error?: boolean; result?: string; structured_output?: unknown; num_turns?: number; duration_ms?: number; modelUsage?: Record<string, unknown>; session_id?: string };
   if (out.is_error) throw new Error(`claude reported an error: ${out.result}`);
 
   // With --json-schema the validated object comes in structured_output; fall back to parsing the text.
   const data = out.structured_output ?? parseJsonFromText(out.result ?? "");
   // Claude Code also calls a small model for its own housekeeping, so this can list more than one.
-  return { data, turns: out.num_turns, durationMs: out.duration_ms, models: Object.keys(out.modelUsage ?? {}) };
+  return { data, turns: out.num_turns, durationMs: out.duration_ms, models: Object.keys(out.modelUsage ?? {}), sessionId: out.session_id };
 }
 
 function parseJsonFromText(text: string): unknown {

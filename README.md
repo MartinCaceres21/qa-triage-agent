@@ -162,11 +162,44 @@ npm run eval -- --case fee-bug          # one case with the real agent
 npm run eval                            # all cases (on a Pro plan, run a few at a time)
 npm run eval -- --case known-open-bug --runs 3   # the same case three times, to see if it is consistent
 npm run eval -- --dry-run --case slow-rate-service   # apply the fault and run Playwright only, no model calls
+npm run trace -- artifacts/traces       # one HTML page with the steps of every agent in the last triage
 ```
 
 In CI (`.github/workflows/ci.yml`) the triage step runs only when the regression fails and a
 `CLAUDE_CODE_OAUTH_TOKEN` secret exists (created with `claude setup-token`). The report is added to the
 job summary.
+
+## Reading a run: the agent's traces
+
+The report says what the agent decided. The trace says how: every tool it called, with the input and
+the result, and how much context the model had at each call. That is what you need to audit a decision,
+for example which log line made it rule out the backend.
+
+Claude Code keeps each session as a JSONL file in its own config folder. After each stage, the triage
+copies the steps of that session to `artifacts/traces/` (`1-triage.jsonl`, then one
+`2-bug-analysis-*.jsonl` per analyzed bug) and writes `artifacts/traces/traces.html`. The copy keeps
+only the conversation: the session file also holds account and organization ids, and `artifacts/` is
+uploaded by CI. The eval copies each case's traces to `eval/results/traces/<run>/<case>-run<n>/`, and
+the results file records that folder per case, so a score can be traced back to the steps behind it.
+
+The viewer (`triage/trace-view.ts`) has no dependencies and needs no server: open the HTML file in a
+browser.
+
+### What the eval measures from the traces
+
+The score above looks at the final answer. `eval/trace-metrics.ts` reads the steps of each run and adds
+three things the answer cannot show:
+
+- **Operation:** model calls, context and output tokens, and time per run. Tokens, not money: the
+  price depends on the model and on the plan. This is what makes two models comparable on cost.
+- **Trajectory:** the same tool called twice with the same input in one session (the agent going in
+  circles), and a known bug cited in an analysis that no tracker tool returned in that run (written
+  from memory, not looked up).
+- **Search:** in cases with a known bug, whether `search_bugs` returned it. The analysis can still
+  link it after listing the open bugs, so this separates a weak search from a wrong answer.
+
+These are reported apart from the accuracy and do not change whether a case passes. They need real
+runs: with `--mock` there are no traces.
 
 ## Known limitations
 
@@ -175,6 +208,9 @@ job summary.
 - The tracker search in the file backend is keyword overlap, not semantic. The agent makes up for it by
   listing the open bugs when a search finds nothing.
 - Ten planted cases are a start, not a statistically solid eval.
+- The traces come from Claude Code's own session format, which is internal and can change between
+  versions. They do not include the system prompt or the reminders Claude Code adds, so "the context
+  the model had" is shown as a token count, not as the full text.
 - The latency spikes of `slow-rate-service` are set with environment variables in `app/rate-service.ts`.
   The agent can read that code, but not the values the eval sets, so it still has to use the logs
   (`rate fetched` with `durationMs`) to know that the service was slow.
