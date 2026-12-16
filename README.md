@@ -185,6 +185,22 @@ the results file records that folder per case, so a score can be traced back to 
 The viewer (`triage/trace-view.ts`) has no dependencies and needs no server: open the HTML file in a
 browser.
 
+### What the eval measures from the traces
+
+The score above looks at the final answer. `eval/trace-metrics.ts` reads the steps of each run and adds
+three things the answer cannot show:
+
+- **Operation:** model calls, context and output tokens, and time per run. Tokens, not money: the
+  price depends on the model and on the plan. This is what makes two models comparable on cost.
+- **Trajectory:** the same tool called twice with the same input in one session (the agent going in
+  circles), and a known bug cited in an analysis that no tracker tool returned in that run (written
+  from memory, not looked up).
+- **Search:** in cases with a known bug, whether `search_bugs` returned it. The analysis can still
+  link it after listing the open bugs, so this separates a weak search from a wrong answer.
+
+These are reported apart from the accuracy and do not change whether a case passes. They need real
+runs: with `--mock` there are no traces.
+
 ## Known limitations
 
 - The agent reads logs and screenshots, not the Playwright trace (a zip). Network details come from the

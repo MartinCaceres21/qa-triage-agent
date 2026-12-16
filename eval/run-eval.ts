@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { score, type CaseResult, type Expected } from "./score.ts";
+import { readTraces, traceMetrics } from "./trace-metrics.ts";
 import { collectFailures, type Failure, type PwReport } from "../triage/collect.ts";
 import type { BugAnalysis, Triage } from "../triage/validate.ts";
 import { MODEL } from "../triage/claude.ts";
@@ -121,12 +122,14 @@ for (let run = 1; run <= runs; run++) {
       continue;
     }
     const { triage, analyses, models } = JSON.parse(readFileSync(reportPath, "utf8")) as { triage: Triage; analyses: BugAnalysis[]; models?: string[] };
+    const traces = keepTraces(workdir, c.id, run);
     results.push({
       ...base,
       predictions: triage.items.map((i) => ({ testId: i.testId, category: i.category })),
       analyses: analyses.map(({ testId, score, nextStep, relatedKnownBug }) => ({ testId, score, nextStep, relatedKnownBug })),
       models: models ?? [],
-      traces: keepTraces(workdir, c.id, run),
+      traces,
+      metrics: traces ? traceMetrics(readTraces(join(resultsDir, traces))) : undefined,
     });
     console.log(`Workdir kept for inspection: ${workdir}`);
   }
@@ -147,6 +150,14 @@ if (summary.missedBugs.length) console.log(`Missed bugs: ${summary.missedBugs.ma
 if (runs > 1) {
   console.log("\nRight in every run:");
   for (const b of summary.byCase) console.log(`  ${b.caseId.padEnd(22)} ${b.runsAllRight}/${b.runs}`);
+}
+const op = summary.operation;
+if (op.runs) {
+  console.log(`\nPer run (${op.runs} with traces): ${op.modelCalls} model calls, ${op.contextTokens} context tokens, ${op.outputTokens} output tokens, ${((op.durationMs ?? 0) / 1000).toFixed(0)} s. Tool errors: ${op.toolErrors}`);
+  const t = summary.trajectory;
+  if (t.repeatedToolCalls.length) console.log(`Repeated tool calls: ${t.repeatedToolCalls.map((r) => `${r.caseId} #${r.run} ${r.name}`).join(", ")}`);
+  if (t.citedWithoutLookup.length) console.log(`Bugs cited without looking them up: ${t.citedWithoutLookup.map((x) => `${x.caseId} #${x.run} ${x.testId} → ${x.bug}`).join(", ")}`);
+  if (summary.knownBugSearch) console.log(`search_bugs found the known bug: ${summary.knownBugSearch.found}/${summary.knownBugSearch.runs}`);
 }
 
 mkdirSync(resultsDir, { recursive: true });
