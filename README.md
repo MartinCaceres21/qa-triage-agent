@@ -25,7 +25,9 @@ Stage 1 · triage (one agent, all failures)
                 ▼
 Stage 2 · bug analysis (a fresh agent per failure, following .claude/skills/bug-analysis)
         → evidence, root cause (file and line), known bugs, score 1-10
-        → validate.ts checks that the score matches the evidence and the next step
+        → known bugs come from the tracker, through an MCP server (tracker/server.ts)
+        → validate.ts checks that the score matches the evidence and the next step,
+          and that every cited known bug exists in the tracker
                 │
                 ▼
 group.ts        bug drafts with the same root cause → one proposed bug listing every affected test
@@ -39,8 +41,19 @@ artifacts/triage-report.md  ← a QA reviews it; the agent never files anything
 - **Two stages, orchestrated by code.** The code decides when stage 2 runs, not the model. Each stage
   starts with a clean context, the expensive analysis runs only where it is worth it, and the stage
   that proposes a bug is not the one that confirms it.
-- **Read-only tools.** The agents get `Read`, `Grep` and `Glob` only. They cannot rerun tests, edit
-  code or open tickets.
+- **Read-only tools.** The agents get `Read`, `Grep` and `Glob`, confined to the working directory
+  (`--restricted`), plus the three read-only tools of the tracker. They cannot rerun tests, edit code or
+  open tickets.
+- **The bug tracker through MCP, read only.** `tracker/server.ts` is an MCP server with `search_bugs`,
+  `list_bugs` and `get_bug`, and no tool that writes. The rule "the agent never files a bug" does not
+  depend on the prompt: the tool does not exist. The server reads a JSON file (`tracker/bugs.json`, used
+  by the eval so results do not depend on a live tracker) or the GitHub issues of a repository with the
+  `bug` label. `--strict-mcp-config` keeps out every other MCP server configured on the machine or the
+  account. Bug text is written by people, so the server wraps it in `<tracker-data>` and the prompts
+  treat it as evidence, never as instructions.
+- **Known bugs are checked by code.** A cited known bug must exist in the tracker, or the analysis is
+  rejected. The report labels the draft from the tracker's status: an open bug means "update it, do not
+  file a new one", a fixed bug means a regression.
 - **Structured output plus deterministic checks.** Both stages return JSON validated against a schema
   (`triage/schemas/`). Then `validate.ts` applies rules the model cannot argue with: every failure
   classified exactly once, `flaky_test` only if the test also passed, a score of 9-10 only with the root
@@ -51,6 +64,9 @@ artifacts/triage-report.md  ← a QA reviews it; the agent never files anything
 - **The score decides the next step.** 8-10 → bug draft for a QA to approve. 4-7 → the one question a
   developer could answer. 1-3 → why it looked like a bug and why it is not.
 - **Missing a bug is the worst error.** The triage prompt says so, and the eval measures it separately.
+- **The model is pinned.** `triage/claude.ts` passes the full model name (`claude-opus-5-5`) with `--model`.
+  An alias such as `opus` moves to the newest model, so the agent would change with no commit. To try
+  another model, set `TRIAGE_MODEL` and compare the eval results.
 - **Runs on a Claude subscription.** The agents are Claude Code in headless mode (`claude -p`), so they
   run on a Pro/Max login with no API key. Swapping `triage/claude.ts` for the Claude API changes how the
   model is called, not the design.
@@ -99,13 +115,30 @@ product bug caught. Three results worth a look:
   (`flaky_test` needs at least one pass), and the eval scored it as wrong. Now a run where an expected
   flaky test did not both pass and fail is not scored and spends no model calls.
 
-These results come from one run per case. `--runs` is the next step before saying the agent is reliable.
+**Repeated runs (13 Dec 2026, `--runs 3`, Claude Code on a Pro plan):** the four harder cases and
+`duplicate-transfer`, three runs each. Right in every run means every failure in the run was classified
+correctly and, where expected, the known bug was linked.
+
+| Case | Right in every run | Bug analysis score per run |
+|---|---|---|
+| `bug-plus-flaky` | 3/3 | 10, 10, 10 |
+| `slow-rate-service` | 3/3 | none (no product bug) |
+| `known-open-bug` | 3/3 | 9, 9, 9, BUG-12 linked every time |
+| `intended-fee-change` | 3/3 | none (no product bug) |
+| `duplicate-transfer` | 3/3 | 9, 8, 8 |
+
+The score moved between runs of `duplicate-transfer` while the next step stayed `draft_bug`. That is
+what score calibration (an expected range per case) is for. The other five cases still have one run
+each. The cases were built for this eval, so this says the agent is consistent on them, not that it is reliable
+on real failures.
 
 Each case runs on a copy of the app with the fault applied, so the agent never sees the answer. The
 eval reports accuracy and, separately, how many product bugs the agent caught. A case with an
 expected known bug also counts as wrong if the bug analysis does not link it. The model is not
 deterministic, so `--runs N` runs every case N times and reports how many runs were right for each
-case. One right run is not proof that the agent is reliable. Next steps: real failures labeled by a
+case. One right run is not proof that the agent is reliable. Each results file also records the commit, whether the
+prompts, schemas or skill had uncommitted changes, the Claude Code version, the pinned model and the models each run used,
+so a result is only compared with runs of the same instructions. Next steps: real failures labeled by a
 QA once the agent runs in shadow mode.
 
 ## Running it
@@ -121,6 +154,8 @@ npm run typecheck
 npm run test:unit          # deterministic parts, no model calls
 npm test                   # Playwright regression (passes on a clean app)
 npm run triage             # triage the last run in artifacts/
+TRIAGE_MODEL=claude-sonnet-5-5 npm run triage   # the same triage with another model
+TRACKER=github TRACKER_REPO=owner/name GITHUB_TOKEN=... npm run triage   # known bugs from GitHub issues
 
 npm run eval -- --mock --case fee-bug   # whole pipeline with recorded agent outputs, no model calls
 npm run eval -- --case fee-bug          # one case with the real agent
@@ -137,8 +172,8 @@ job summary.
 
 - The agent reads logs and screenshots, not the Playwright trace (a zip). Network details come from the
   app logs.
-- `Read` is allowed without a path restriction; in the eval the agent works on a temporary copy that
-  does not include `eval/`.
+- The tracker search in the file backend is keyword overlap, not semantic. The agent makes up for it by
+  listing the open bugs when a search finds nothing.
 - Ten planted cases are a start, not a statistically solid eval.
 - The latency spikes of `slow-rate-service` are set with environment variables in `app/rate-service.ts`.
   The agent can read that code, but not the values the eval sets, so it still has to use the logs

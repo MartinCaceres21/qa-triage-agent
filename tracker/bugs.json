@@ -1,0 +1,16 @@
+[
+  {
+    "id": "BUG-7",
+    "status": "fixed",
+    "title": "Transfers of exactly 2999 USD were rejected by the limit check",
+    "description": "A transfer of exactly 2999 USD was rejected. Fixed in the limit check.",
+    "updatedAt": "2026-11-20"
+  },
+  {
+    "id": "BUG-12",
+    "status": "open",
+    "title": "Quote fee shows three decimals on some mobile browsers",
+    "description": "A user reported the fee as \"3.990 USD\" on the quote screen. Seen on mobile, not reproduced on desktop yet. The API returns the fee with two decimals.",
+    "updatedAt": "2026-12-01"
+  }
+]
