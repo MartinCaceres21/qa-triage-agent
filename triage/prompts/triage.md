@@ -7,6 +7,7 @@ regression run just failed. Classify every failing test into exactly one categor
   A test may have been run several times in the same run.
 - `artifacts/app.log`: the app logs, one JSON object per line.
 - `tests/`: the test code. `app/`: the app code.
+- `docs/`: known bugs (`known-bugs.md`) and the changes the product made on purpose (`changelog.md`).
 
 ## Categories
 

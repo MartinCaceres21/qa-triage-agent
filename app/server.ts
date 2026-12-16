@@ -21,10 +21,12 @@ function log(level: "INFO" | "WARN" | "ERROR", requestId: string, message: strin
 
 async function getRate(requestId: string): Promise<number> {
   const url = `${RATE_URL}/rate?from=USD&to=MXN`;
+  const started = Date.now();
   try {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`rate service responded ${res.status}`);
     const body = (await res.json()) as { rate: number };
+    log("INFO", requestId, "rate fetched", { rate: body.rate, durationMs: Date.now() - started });
     return body.rate;
   } catch (err) {
     const cause = (err as { cause?: { code?: string } }).cause?.code ?? (err as Error).message;

@@ -40,5 +40,43 @@
     "description": "The test uses a test id that does not exist in the page.",
     "expected": "broken_test",
     "fault": [{ "file": "tests/transfer-ui.spec.ts", "from": "getByTestId(\"send\")", "to": "getByTestId(\"send-transfer\")" }]
+  },
+  {
+    "id": "bug-plus-flaky",
+    "description": "Two faults at once: the idempotency bug and the fixed-wait test. Each failure needs its own category.",
+    "expected": { "tests/transfer-api.spec.ts:19": "product_bug", "tests/transfer-ui.spec.ts:8": "flaky_test" },
+    "repeatEach": 8,
+    "fault": [
+      { "file": "app/server.ts", "from": "transfersByKey.get(key)", "to": "transfersByKey.get(req.headers[\"x-idempotency-key\"] as string)" },
+      {
+        "file": "tests/transfer-ui.spec.ts",
+        "from": "await expect(page.getByTestId(\"fee\")).toHaveText(\"3.99 USD\");",
+        "to": "await page.waitForTimeout(100);\n    expect(await page.getByTestId(\"fee\").textContent()).toBe(\"3.99 USD\");"
+      }
+    ]
+  },
+  {
+    "id": "slow-rate-service",
+    "description": "Half the rate lookups take 6 more seconds. UI tests time out some of the time, so they look flaky, but the test code is fine: the dependency is slow.",
+    "expected": "environment",
+    "repeatEach": 4,
+    "fault": [],
+    "env": { "RATE_SPIKE_MS": "6000", "RATE_SPIKE_RATIO": "0.5" }
+  },
+  {
+    "id": "known-open-bug",
+    "description": "The quote shows the fee with three decimals, which is open bug BUG-12. The analysis must link it to BUG-12 so nobody files a duplicate.",
+    "expected": "product_bug",
+    "expectedKnownBug": "BUG-12",
+    "fault": [{ "file": "app/public/index.html", "from": "q.fee.toFixed(2)", "to": "q.fee.toFixed(3)" }]
+  },
+  {
+    "id": "intended-fee-change",
+    "description": "Product raised the fixed fee to 3.49 USD on purpose (PROD-31 in the changelog) and nobody updated the tests. The tests are out of date, not the app.",
+    "expected": "broken_test",
+    "fault": [
+      { "file": "app/pricing.ts", "from": "FEE_FIXED_USD = 2.99", "to": "FEE_FIXED_USD = 3.49" },
+      { "file": "docs/changelog.md", "from": "|---|---|---|\n", "to": "|---|---|---|\n| 2026-12-07 | Fixed transfer fee raised from 2.99 to 3.49 USD | PROD-31 |\n" }
+    ]
   }
 ]

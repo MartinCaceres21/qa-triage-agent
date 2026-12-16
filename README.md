@@ -68,18 +68,45 @@ A new team has no history of labeled failures, so the eval makes its own. Each c
 | `rate-service-down` | The app points to a rate service that is not running | `environment` |
 | `flaky-fixed-wait` | Fixed wait plus an assertion that does not wait, against 0-300 ms of jitter | `flaky_test` |
 | `broken-locator` | The test uses a test id that does not exist | `broken_test` |
+| `bug-plus-flaky` | Two faults at once: the idempotency bug and the fixed-wait test | `product_bug` for the API test, `flaky_test` for the UI test |
+| `slow-rate-service` | Half the rate lookups take 6 s more; tests time out some of the time and look flaky | `environment` |
+| `known-open-bug` | The fee shows three decimals, which is open bug BUG-12 | `product_bug`, linked to BUG-12 |
+| `intended-fee-change` | The fixed fee went up to 3.49 USD on purpose (in `docs/changelog.md`), the tests were not updated | `broken_test` |
+
+The last four are harder on purpose. Each one has a wrong answer that looks right: one category for
+both failures, `flaky_test` for a slow dependency, a new bug for one already reported, `product_bug`
+for a fee change the product made on purpose.
 
 **First run (Dec 2026, Claude Code on a Pro plan):** 11 of 11 failures classified correctly across the
 six cases (the fee bug ran in CI, the rest locally), and every product bug caught. Two results worth a
 look: in `limit-regression` the bug analysis dropped the score to 5 and asked whether the limit was
 raised on purpose when BUG-7 was fixed, instead of filing a bug; in `rate-service-down` it ruled out
 a product bug by recomputing the fee. These cases are easy (one obvious fault each), so 100% says the
-pipeline works, not that the agent is reliable. Harder cases come next: two faults at once, a flaky
-test that is really a slow dependency, and failures whose intent is ambiguous.
+pipeline works, not that the agent is reliable. That is why the four harder cases above were added.
+
+**Harder cases, first run (Dec 2026, one run each):** all failures classified correctly, and every
+product bug caught. Three results worth a look:
+
+- In `known-open-bug` the analysis linked BUG-12 and titled the draft "Update to BUG-12, not a new
+  ticket". It also found that the bug is not specific to mobile browsers, as BUG-12 says: the run was
+  desktop Chromium and the cause is one line that every browser runs.
+- In `slow-rate-service` it ruled out a product bug and a flaky test separately: the money values were
+  right in every log line, the test assertions wait on their own, and the `rate fetched` lines show 6 s.
+  It also found the latency spike setting in `app/rate-service.ts`, so this case is easier than a real
+  slow provider.
+- The first try of `bug-plus-flaky` showed a flaw in the eval, not in the agent. By chance the flaky test
+  failed in all 6 attempts. The agent answered `broken_test`, which is right by the pipeline's own rule
+  (`flaky_test` needs at least one pass), and the eval scored it as wrong. Now a run where an expected
+  flaky test did not both pass and fail is not scored and spends no model calls.
+
+These results come from one run per case. `--runs` is the next step before saying the agent is reliable.
 
 Each case runs on a copy of the app with the fault applied, so the agent never sees the answer. The
-eval reports accuracy and, separately, how many product bugs the agent caught. Next steps: more cases
-per category, and real failures labeled by a QA once the agent runs in shadow mode.
+eval reports accuracy and, separately, how many product bugs the agent caught. A case with an
+expected known bug also counts as wrong if the bug analysis does not link it. The model is not
+deterministic, so `--runs N` runs every case N times and reports how many runs were right for each
+case. One right run is not proof that the agent is reliable. Next steps: real failures labeled by a
+QA once the agent runs in shadow mode.
 
 ## Running it
 
@@ -98,6 +125,8 @@ npm run triage             # triage the last run in artifacts/
 npm run eval -- --mock --case fee-bug   # whole pipeline with recorded agent outputs, no model calls
 npm run eval -- --case fee-bug          # one case with the real agent
 npm run eval                            # all cases (on a Pro plan, run a few at a time)
+npm run eval -- --case known-open-bug --runs 3   # the same case three times, to see if it is consistent
+npm run eval -- --dry-run --case slow-rate-service   # apply the fault and run Playwright only, no model calls
 ```
 
 In CI (`.github/workflows/ci.yml`) the triage step runs only when the regression fails and a
@@ -110,4 +139,7 @@ job summary.
   app logs.
 - `Read` is allowed without a path restriction; in the eval the agent works on a temporary copy that
   does not include `eval/`.
-- Six planted cases are a start, not a statistically solid eval.
+- Ten planted cases are a start, not a statistically solid eval.
+- The latency spikes of `slow-rate-service` are set with environment variables in `app/rate-service.ts`.
+  The agent can read that code, but not the values the eval sets, so it still has to use the logs
+  (`rate fetched` with `durationMs`) to know that the service was slow.
