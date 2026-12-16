@@ -11,6 +11,7 @@ import { parseArgs } from "node:util";
 import { score, type CaseResult, type Expected } from "./score.ts";
 import { collectFailures, type Failure, type PwReport } from "../triage/collect.ts";
 import type { BugAnalysis, Triage } from "../triage/validate.ts";
+import { MODEL } from "../triage/claude.ts";
 
 type Case = {
   id: string;
@@ -42,6 +43,7 @@ function agentVersion() {
     commit: git("rev-parse", "--short", "HEAD"),
     instructionsChanged: git("status", "--porcelain", "--", "triage/prompts", "triage/schemas", ".claude/skills") !== "",
     claudeCode: claude,
+    model: values.mock ? null : MODEL,
   };
 }
 

@@ -8,6 +8,9 @@ export type ClaudeRun = { data: unknown; turns?: number; durationMs?: number; mo
 
 const ROOT = resolve(import.meta.dirname, "..");
 const FILE_TOOLS = ["Read", "Grep", "Glob"];
+// The full model name, not an alias such as "opus": an alias moves to the newest model, and the agent
+// would change without a commit. TRIAGE_MODEL tries another model without editing code.
+export const MODEL = process.env.TRIAGE_MODEL ?? "claude-opus-5-5";
 // The bug tracker, through our own MCP server (tracker/server.ts). It has no tool that writes.
 export const TRACKER_TOOLS = ["list_bugs", "search_bugs", "get_bug"].map((t) => `mcp__tracker__${t}`);
 
@@ -23,6 +26,7 @@ export function runClaude(opts: { prompt: string; schemaFile: string; cwd: strin
 
   const args = [
     "-p", opts.prompt,
+    "--model", MODEL,
     "--output-format", "json",
     "--json-schema", readFileSync(opts.schemaFile, "utf8"),
     // Restricted mode keeps the file tools inside cwd and ignores the user's own settings.

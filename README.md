@@ -64,6 +64,9 @@ artifacts/triage-report.md  ← a QA reviews it; the agent never files anything
 - **The score decides the next step.** 8-10 → bug draft for a QA to approve. 4-7 → the one question a
   developer could answer. 1-3 → why it looked like a bug and why it is not.
 - **Missing a bug is the worst error.** The triage prompt says so, and the eval measures it separately.
+- **The model is pinned.** `triage/claude.ts` passes the full model name (`claude-opus-5-5`) with `--model`.
+  An alias such as `opus` moves to the newest model, so the agent would change with no commit. To try
+  another model, set `TRIAGE_MODEL` and compare the eval results.
 - **Runs on a Claude subscription.** The agents are Claude Code in headless mode (`claude -p`), so they
   run on a Pro/Max login with no API key. Swapping `triage/claude.ts` for the Claude API changes how the
   model is called, not the design.
@@ -134,7 +137,7 @@ eval reports accuracy and, separately, how many product bugs the agent caught. A
 expected known bug also counts as wrong if the bug analysis does not link it. The model is not
 deterministic, so `--runs N` runs every case N times and reports how many runs were right for each
 case. One right run is not proof that the agent is reliable. Each results file also records the commit, whether the
-prompts, schemas or skill had uncommitted changes, the Claude Code version and the models each run used,
+prompts, schemas or skill had uncommitted changes, the Claude Code version, the pinned model and the models each run used,
 so a result is only compared with runs of the same instructions. Next steps: real failures labeled by a
 QA once the agent runs in shadow mode.
 
@@ -151,6 +154,7 @@ npm run typecheck
 npm run test:unit          # deterministic parts, no model calls
 npm test                   # Playwright regression (passes on a clean app)
 npm run triage             # triage the last run in artifacts/
+TRIAGE_MODEL=claude-sonnet-5-5 npm run triage   # the same triage with another model
 TRACKER=github TRACKER_REPO=owner/name GITHUB_TOKEN=... npm run triage   # known bugs from GitHub issues
 
 npm run eval -- --mock --case fee-bug   # whole pipeline with recorded agent outputs, no model calls
