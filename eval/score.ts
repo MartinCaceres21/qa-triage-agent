@@ -13,6 +13,8 @@ export type CaseResult = {
   expectedKnownBug?: string;
   // Models Claude Code reported for this run. Empty with --mock.
   models?: string[];
+  // Folder with the agent's steps for this run, relative to eval/results. Absent with --mock.
+  traces?: string;
   error?: string;
 };
 

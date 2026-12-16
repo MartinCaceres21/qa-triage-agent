@@ -2,7 +2,7 @@
 //   1. Triage: classify every failing test (all failures, quick).
 //   2. Bug analysis: only for product_bug, following the bug-analysis skill (deep, with root cause and score).
 // Usage: node triage/run-triage.ts [--workdir <dir>] [--mock <dir with recorded agent outputs>]
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { collectFailures, type PwReport } from "./collect.ts";
@@ -10,6 +10,8 @@ import { runClaude } from "./claude.ts";
 import { checkKnownBugs, validateBugAnalysis, validateTriage, type BugAnalysis, type Triage } from "./validate.ts";
 import { trackerFromEnv, type Bug } from "../tracker/backend.ts";
 import { groupByRootCause } from "./group.ts";
+import { saveTrace } from "./trace.ts";
+import { writeTracesPage } from "./trace-view.ts";
 
 const HERE = import.meta.dirname;
 const ROOT = resolve(HERE, "..");
@@ -47,6 +49,14 @@ const stage1 = runClaude({
   cwd: workdir,
   mockFile: mockFile("triage"),
 });
+const tracesDir = join(artifacts, "traces");
+mkdirSync(tracesDir, { recursive: true });
+const traces: string[] = [];
+const keepTrace = (sessionId: string | undefined, name: string) => {
+  const file = saveTrace(sessionId, join(tracesDir, `${name}.jsonl`));
+  if (file) traces.push(`traces/${name}.jsonl`);
+};
+keepTrace(stage1.sessionId, "1-triage");
 const triage = stage1.data as Triage;
 const models = new Set(stage1.models);
 const triageErrors = validateTriage(triage, failures);
@@ -64,6 +74,7 @@ for (const item of triage.items.filter((i) => i.category === "product_bug")) {
     mockFile: mockFile(`bug-analysis-${slug(item.testId)}`),
   });
   for (const m of stage2.models) models.add(m);
+  keepTrace(stage2.sessionId, `2-bug-analysis-${slug(item.testId)}`);
   const analysis = stage2.data as BugAnalysis;
   const errors = validateBugAnalysis(analysis);
   if (errors.length) fail(`bug analysis of ${item.testId}`, errors);
@@ -87,7 +98,8 @@ const questions = analyses.filter((a) => a.nextStep === "ask_question");
 const reconsidered = analyses.filter((a) => a.nextStep === "reconsider");
 const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
-writeFileSync(join(artifacts, "triage-report.json"), JSON.stringify({ triage, bugs, analyses, models: [...models].sort() }, null, 2));
+writeFileSync(join(artifacts, "triage-report.json"), JSON.stringify({ triage, bugs, analyses, models: [...models].sort(), traces }, null, 2));
+if (traces.length) console.log(`Traces: ${writeTracesPage(tracesDir)}`);
 const lines = [
   "# Triage report",
   "",

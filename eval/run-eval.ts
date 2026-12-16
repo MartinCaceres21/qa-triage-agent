@@ -3,7 +3,7 @@
 //   --runs     runs every case n times, to see if the agent gets it right every time (default 1).
 //   --mock     uses recorded agent outputs from eval/fixtures/mock/<case>/ (no model calls).
 //   --dry-run  applies the fault and runs Playwright only: checks a new case fails as intended, no model calls.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -66,6 +66,17 @@ function flakyTestsThatDidNotFlake(expected: Expected, failures: Failure[]): str
 
 const describe =(expected: Expected) => (typeof expected === "string" ? expected : Object.entries(expected).map(([t, c]) => `${t}=${c}`).join(", "));
 
+const stamp = `${new Date().toISOString().replace(/[:.]/g, "-")}${values.mock ? "-mock" : ""}`;
+const resultsDir = join(ROOT, "eval", "results");
+// The workdir lives in the system temp folder, which gets cleaned. The traces are copied out of it.
+function keepTraces(workdir: string, caseId: string, run: number): string | undefined {
+  const from = join(workdir, "artifacts", "traces");
+  if (!existsSync(from) || !readdirSync(from).length) return undefined;
+  const rel = join("traces", stamp, `${caseId}-run${run}`);
+  cpSync(from, join(resultsDir, rel), { recursive: true });
+  return rel;
+}
+
 const results: CaseResult[] = [];
 for (let run = 1; run <= runs; run++) {
   for (const c of cases) {
@@ -115,6 +126,7 @@ for (let run = 1; run <= runs; run++) {
       predictions: triage.items.map((i) => ({ testId: i.testId, category: i.category })),
       analyses: analyses.map(({ testId, score, nextStep, relatedKnownBug }) => ({ testId, score, nextStep, relatedKnownBug })),
       models: models ?? [],
+      traces: keepTraces(workdir, c.id, run),
     });
     console.log(`Workdir kept for inspection: ${workdir}`);
   }
@@ -137,7 +149,7 @@ if (runs > 1) {
   for (const b of summary.byCase) console.log(`  ${b.caseId.padEnd(22)} ${b.runsAllRight}/${b.runs}`);
 }
 
-mkdirSync(join(ROOT, "eval", "results"), { recursive: true });
-const out = join(ROOT, "eval", "results", `${new Date().toISOString().replace(/[:.]/g, "-")}${values.mock ? "-mock" : ""}.json`);
+mkdirSync(resultsDir, { recursive: true });
+const out = join(resultsDir, `${stamp}.json`);
 writeFileSync(out, JSON.stringify({ runs, agentVersion: agentVersion(), results, summary }, null, 2));
 console.log(`Saved to ${out}`);
