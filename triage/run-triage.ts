@@ -1,8 +1,11 @@
 // Two-stage triage. The code decides when each stage runs; each stage is a fresh agent with a clean context.
 //   1. Triage: classify every failing test (all failures, quick).
 //   2. Bug analysis: only for product_bug, following the bug-analysis skill (deep, with root cause and score).
-// Usage: node triage/run-triage.ts [--workdir <dir>] [--mock <dir with recorded agent outputs>]
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// Usage: node triage/run-triage.ts [--workdir <dir>] [--mock <dir with recorded agent outputs>] [--collect-only]
+//   --mock   reads each stage's output from a folder instead of calling the model: the eval's recorded outputs,
+//            or the outputs a session saved in artifacts/session/ (--from is the same option, for that use).
+//   --collect-only  writes artifacts/failures.json and stops: the first step of a session.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { collectFailures, type PwReport } from "./collect.ts";
@@ -16,9 +19,10 @@ import { writeTracesPage } from "./trace-view.ts";
 const HERE = import.meta.dirname;
 const ROOT = resolve(HERE, "..");
 
-const { values } = parseArgs({ options: { workdir: { type: "string" }, mock: { type: "string" } } });
+const { values } = parseArgs({ options: { workdir: { type: "string" }, mock: { type: "string" }, from: { type: "string" }, "collect-only": { type: "boolean" } } });
 const workdir = resolve(values.workdir ?? process.cwd());
-const mockDir = values.mock ? resolve(values.mock) : undefined;
+const recorded = values.mock ?? values.from;
+const mockDir = recorded ? resolve(recorded) : undefined;
 const artifacts = join(workdir, "artifacts");
 
 const slug = (testId: string) => testId.replace(/[^a-zA-Z0-9]+/g, "-");
@@ -39,10 +43,17 @@ if (failures.length === 0) {
   process.exit(0);
 }
 if (!existsSync(join(artifacts, "app.log"))) writeFileSync(join(artifacts, "app.log"), "");
+if (values["collect-only"]) {
+  // A session starts clean: outputs left from an earlier session must not end up in this report.
+  rmSync(join(artifacts, "session"), { recursive: true, force: true });
+  console.log(`${failures.length} failing test(s) written to ${join(artifacts, "failures.json")}`);
+  process.exit(0);
+}
 console.log(`Triage of ${failures.length} failing test(s)...`);
 
 // Stage 1: triage
-const triagePrompt = readFileSync(join(HERE, "prompts", "triage.md"), "utf8");
+// The same procedure a session's failure-triager subagent preloads. The frontmatter is for Claude Code, not for the model.
+const triagePrompt = readFileSync(join(ROOT, ".claude", "skills", "failure-triage", "SKILL.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n\n/, "");
 const stage1 = runClaude({
   prompt: `${triagePrompt}\n\nClassify the failing tests in artifacts/failures.json.`,
   schemaFile: join(HERE, "schemas", "triage.schema.json"),

@@ -1,3 +1,9 @@
+---
+name: failure-triage
+description: Classify the failing tests of a Playwright regression run into product_bug, flaky_test, environment or broken_test, with confidence and quoted evidence. The procedure of stage 1 of the QA triage; the failure-triager subagent and the pipeline load it. To triage a run from a session, use /triage-run.
+user-invocable: false
+---
+
 You are the triage stage of a QA pipeline for a remittance app (USD to MXN transfers). A Playwright
 regression run just failed. Classify every failing test into exactly one category.
 

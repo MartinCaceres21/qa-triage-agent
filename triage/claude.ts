@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { parseJsonFromText } from "./check.ts";
 
 export type ClaudeRun = { data: unknown; turns?: number; durationMs?: number; models: string[]; sessionId?: string };
 
@@ -50,9 +51,4 @@ export function runClaude(opts: { prompt: string; schemaFile: string; cwd: strin
   const data = out.structured_output ?? parseJsonFromText(out.result ?? "");
   // Claude Code also calls a small model for its own housekeeping, so this can list more than one.
   return { data, turns: out.num_turns, durationMs: out.duration_ms, models: Object.keys(out.modelUsage ?? {}), sessionId: out.session_id };
-}
-
-function parseJsonFromText(text: string): unknown {
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-  return JSON.parse(fenced ? fenced[1] : text);
 }

@@ -42,7 +42,7 @@ function agentVersion() {
   const claude = values.mock ? null : spawnSync("claude", ["--version"], { encoding: "utf8" }).stdout.trim();
   return {
     commit: git("rev-parse", "--short", "HEAD"),
-    instructionsChanged: git("status", "--porcelain", "--", "triage/prompts", "triage/schemas", ".claude/skills") !== "",
+    instructionsChanged: git("status", "--porcelain", "--", "triage/schemas", ".claude/skills", ".claude/agents") !== "",
     claudeCode: claude,
     model: values.mock ? null : MODEL,
   };

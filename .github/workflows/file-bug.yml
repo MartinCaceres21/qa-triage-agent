@@ -1,0 +1,44 @@
+name: File an approved bug
+
+# A QA dispatches this by hand after reviewing a triage report. Code creates the issue, not the agent,
+# and GitHub records who dispatched it.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The CI run whose triage report has the bug
+        required: true
+      bug:
+        description: The number of the proposed bug in that report (1, 2, ...)
+        required: true
+
+jobs:
+  file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Inputs go through env, never straight into the script: typed text is data, not shell.
+      - name: Download the triage report of that run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: gh run download "$RUN_ID" --name artifacts --dir report
+
+      - name: File the bug
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUG: ${{ inputs.bug }}
+        run: node triage/file-bug.ts --report report/triage-report.json --bug "$BUG"
