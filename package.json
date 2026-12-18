@@ -12,6 +12,10 @@
     "test": "playwright test",
     "test:unit": "node --test \"triage/**/*.test.ts\" \"tracker/**/*.test.ts\" \"eval/**/*.test.ts\"",
     "triage": "node triage/run-triage.ts",
+    "triage:collect": "node triage/run-triage.ts --collect-only",
+    "triage:report": "node triage/run-triage.ts --from artifacts/session",
+    "triage:decide": "node triage/decide.ts",
+    "triage:file-bug": "node triage/file-bug.ts",
     "eval": "node eval/run-eval.ts",
     "trace": "node triage/trace-view.ts"
   },

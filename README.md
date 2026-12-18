@@ -63,6 +63,9 @@ artifacts/triage-report.md  ← a QA reviews it; the agent never files anything
   affected test, so the team never gets duplicates. Drafts without a root cause are never merged.
 - **The score decides the next step.** 8-10 → bug draft for a QA to approve. 4-7 → the one question a
   developer could answer. 1-3 → why it looked like a bug and why it is not.
+- **One procedure, two ways to run it.** The stage procedures are skills in `.claude/skills/`. The pipeline
+  reads them as prompts and the session preloads them into its subagents, so a change to a procedure
+  changes both, and the eval measures the one the QA uses.
 - **Missing a bug is the worst error.** The triage prompt says so, and the eval measures it separately.
 - **The model is pinned.** `triage/claude.ts` passes the full model name (`claude-sonnet-5-5`) with `--model`.
   An alias such as `sonnet` moves to the newest model, so the agent would change with no commit. To try
@@ -141,6 +144,58 @@ prompts, schemas or skill had uncommitted changes, the Claude Code version, the 
 so a result is only compared with runs of the same instructions. Next steps: real failures labeled by a
 QA once the agent runs in shadow mode.
 
+## Three ways to run it: pipeline, session, or both
+
+The same two stages run in CI with nobody watching, in a Claude Code session with a QA at the keyboard, or
+in CI first and then in a session to decide. The procedure, the schemas and the checks are the same files in
+all three, so what the eval measures is what the QA uses.
+
+| Part | Pipeline (`npm run triage`, CI) | Session (`/triage-run`) |
+|---|---|---|
+| Who decides the order | `run-triage.ts` | The `triage-run` skill, a fixed list of steps |
+| Stage 1 procedure | `.claude/skills/failure-triage/SKILL.md`, read by code as the prompt | The same file, preloaded into the `failure-triager` subagent |
+| Stage 2 procedure | `.claude/skills/bug-analysis/SKILL.md`, as the system prompt | The same file, preloaded into the `bug-analyst` subagent |
+| Read-only tools | `--tools Read,Grep,Glob` and `--restricted` | `tools:` in `.claude/agents/*.md`: the same three plus the tracker, no Bash, no Write (see below for tools the QA's own setup adds) |
+| Tracker | `--mcp-config` built in `triage/claude.ts`, `--strict-mcp-config` | `.mcp.json` |
+| Model | `--model claude-sonnet-5-5` | `model: claude-sonnet-5-5` in each subagent |
+| Output checked against the schema | `--json-schema` | `triage/session-hook.ts`, a `Stop` hook in each subagent (Claude Code runs it as `SubagentStop`): exit 2 sends the errors back |
+| Rules (`validate.ts`), known bugs, grouping, report | `run-triage.ts` | The same code: `npm run triage:report` reads `artifacts/session/` |
+
+**The pipeline.** Unchanged: CI runs `npm run triage` when the regression fails. The report goes to the job
+summary and, on a pull request, to a comment that says how to review it.
+
+**The session.** A QA runs `/triage-run` after `npm test`. The skill collects the failures, launches the
+`failure-triager` subagent, then one `bug-analyst` per product bug in parallel, and builds the report with
+the pipeline's code. The subagents cannot write or run commands; the hook, not the main session, saves
+their output, and `.claude/settings.json` denies the main session any edit in `artifacts/session/`. `/triage-run headless`
+runs the pipeline itself from the session, to compare both on the same failures.
+
+**Both: CI triages, a QA decides.** `/triage-review <run id>` downloads that CI run's report into
+`artifacts/ci-<run id>/`, walks the QA through each proposed bug, and records each decision with
+`npm run triage:decide`. A bug is filed only by code, never by an agent, in one of two ways:
+
+- `npm run triage:file-bug -- --report <report> --bug <n>`: refuses a draft with no recorded approval for that
+  exact draft, and an open known bug. `.claude/settings.json` makes the session ask before running it.
+- The `file-bug` workflow (`gh workflow run file-bug.yml -f run_id=<id> -f bug=<n>`): the person who
+  dispatches it is the approval, and GitHub records who it was.
+
+Every decision taken in `/triage-review` goes to `labels/decisions.jsonl`: approved, rejected or needs more information, or a
+corrected category, each with the QA's reason. These are failures labeled by a person, the material for
+eval cases from real runs. A bug filed from the workflow without a review in a session leaves no line
+there; GitHub's record of who dispatched it is the only trace.
+
+**What differs on purpose.** A session runs with the QA's own Claude Code setup: their `CLAUDE.md` and the
+instructions of their connectors reach the subagents, and the pipeline (`--restricted`) loads neither. A
+tool that the QA's environment adds to every agent can reach the subagents too. In the trusted run below,
+an `advisor` tool (it sends the transcript to another model for advice, and writes nothing) was in the
+subagents' tool list, and `disallowedTools: advisor` did not remove it. The
+session also keeps no traces in `artifacts/traces/`: its steps are in Claude Code's own session files. A
+change found in the session is confirmed with the eval, which runs the pipeline.
+
+**Trust.** Claude Code skips a project's hooks and its `allow` rules until someone accepts the trust dialog in
+that folder. Without it, the check in the session does not run. `/triage-run` notices the missing output and
+stops; it never saves an unchecked answer.
+
 ## Running it
 
 Requirements: Node 24+, and [Claude Code](https://docs.claude.com/en/docs/claude-code) logged in for the
@@ -163,6 +218,11 @@ npm run eval                            # all cases (on a Pro plan, run a few at
 npm run eval -- --case known-open-bug --runs 3   # the same case three times, to see if it is consistent
 npm run eval -- --dry-run --case slow-rate-service   # apply the fault and run Playwright only, no model calls
 npm run trace -- artifacts/traces       # one HTML page with the steps of every agent in the last triage
+
+# In a Claude Code session in this folder
+/triage-run                             # the same triage, with a QA watching
+/triage-review                          # decide on each proposed bug of the last local report
+/triage-review 1234567890               # the same, for the report of a CI run
 ```
 
 In CI (`.github/workflows/ci.yml`) the triage step runs only when the regression fails and a
@@ -207,6 +267,20 @@ runs: with `--mock` there are no traces.
   app logs.
 - The tracker search in the file backend is keyword overlap, not semantic. The agent makes up for it by
   listing the open bugs when a search finds nothing.
+- The session workflow ran end to end once, against the planted fee bug (17 Dec 2026, Claude Code 2.1.345,
+  main session on Opus, subagents on `claude-sonnet-5-5`): the same report as the pipeline on the same
+  failures (three `product_bug`, one proposed bug at `app/pricing.ts:2`, score 9). The hook rejected the
+  first triage answer (a sentence before the JSON) with exit 2 and the subagent fixed it; the parser now
+  takes JSON after a sentence. The `deny` rule blocked a write to `artifacts/session/`, and the `ask` rule
+  stopped `triage:file-bug` in a session with nobody to approve. In an untrusted folder the hook does not
+  run and the session stops. One run of one case: it shows the workflow works, not that both modes always
+  agree.
+- The `deny` rule on `artifacts/session/` covers Claude's own file tools and the shell commands Claude Code
+  recognizes, such as a `>` redirect or `tee`. It does not stop a script that opens the file itself, like
+  `node some-script.js`, run from the main session's Bash. The subagents have no Bash, so for them the rule
+  holds. For a limit that does not depend on the command, turn on the sandbox, which this repo does not
+  configure. The rule is `Edit(...)` because Claude Code checks file writes against `Edit` and `Read`
+  rules; a `Write(...)` rule matches nothing.
 - Ten planted cases are a start, not a statistically solid eval.
 - The traces come from Claude Code's own session format, which is internal and can change between
   versions. They do not include the system prompt or the reminders Claude Code adds, so "the context

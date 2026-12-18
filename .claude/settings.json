@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__tracker__list_bugs",
+      "mcp__tracker__search_bugs",
+      "mcp__tracker__get_bug",
+      "Bash(npm run triage:collect)",
+      "Bash(npm run triage:report)"
+    ],
+    "ask": [
+      "Bash(npm run triage:file-bug *)",
+      "Bash(node triage/file-bug.ts *)",
+      "Bash(gh issue create *)",
+      "Bash(gh workflow run *)"
+    ],
+    "deny": [
+      "Edit(./artifacts/session/**)"
+    ]
+  },
+  "enabledMcpjsonServers": ["tracker"]
+}
