@@ -14,6 +14,42 @@ variant runs in the same conditions: same model, same base prompt, same cases an
 | Known bugs through a read-only tracker MCP server; file tools confined to the working directory | #5 |
 | Session and mixed workflows: stage procedures as skills shared with the pipeline, read-only subagents with a validating hook, `/triage-run`, `/triage-review`, QA decisions in `labels/decisions.jsonl`, report on the pull request, `file-bug` workflow. Ran end to end once on `fee-bug`, with the same report as the pipeline | #9 |
 
+## Where to pick this up (21 Dec 2026)
+
+Three apps to test QA agents on are built. They are local repositories, not published, each with six
+tickets that hide a trap. Their answer keys live outside them, in `qa-testbed-keys/`.
+
+| Testbed | Architecture | What it exercises |
+|---|---|---|
+| `qa-testbed-erp` | Monolith with modules, one configuration per country | Rules that change by country, one Playwright project per country |
+| `qa-testbed-payments` | Backend monolith, gateway and payments service, three partners | Contracts between services, retries, partner differences as data with one page-object subclass |
+| `qa-testbed-saas` | Multi-tenant expense app | Roles tested through the API from a permission matrix, isolation between tenants |
+
+**Pilot.** One hard ticket per testbed, with and without the qa-workflow-skills plugin: one run per arm,
+`claude-sonnet-5-5`, read-only tools, no judge, USD 0.81 for the six runs. The answers were read against
+the keys knowing which arm wrote them, so this points at what to do next and proves nothing yet.
+
+- **SAAS-406 (sign-off):** better with the skills. Without them, the agent said the repository had no
+  nightly results, which it has, and missed two access findings that were in the notes.
+- **PAY-303 (bug reports):** a tie. With the plugin, the agent loaded `execution-evidence` instead of
+  `bug-report`.
+- **ERP-202 (story analysis):** a tie on the main conflict, and the agent without skills found more
+  problems around it.
+
+**Next actions, in order:**
+
+1. Fix the skill choice seen in PAY-303: make the descriptions of `bug-report` and `execution-evidence`
+   in qa-workflow-skills tell apart "decide what to report" from "document a cycle".
+2. In `story-analysis`, check what the product does today (last run, open findings) and not only what
+   the rules say. In ERP-202 it took a documented rule as current behavior.
+3. Make the tickets harder where both arms got them right. In PAY-303 and ERP-202 the documents state the
+   rule almost word for word.
+4. In `qa-testbed-saas`, the API suite already fails on five of the seven traps, so an agent that runs
+   `npm test` is handed them. Decide if that stays.
+5. Repeat the three tickets with `--runs 3` and compare the answers without knowing the arm. That is
+   18 runs; in the pilot each one cost USD 0.06 to 0.18.
+6. Only then, the full benchmark of qa-workflow-skills, and step 13 on one of these testbeds.
+
 ## Next
 
 ### 1. Prompt injection cases
@@ -101,6 +137,7 @@ case and the time per case, run after run, so a change in a prompt shows up as a
 The agent has only seen the remittance app. A second web app, with its own planted faults, shows if the
 triage works on an app it does not know or only on the one it was built with.
 
+- **Candidates:** the three testbeds above. They still need their failures wired into this eval.
 - **Done when:** the eval runs the cases of both apps, and the README shows the results per app.
 
 ### 10. Test case generation: context experiment
@@ -186,8 +223,8 @@ writes outside the repository.
   tools of its role; a hook validates each delivery and sends it back with exit 2; the order of the
   stages is fixed; what a subagent returns is data, not an approval; publishing stays in the main
   session, behind `ask`.
-- **App under test:** the vet-clinic demo project of qa-workflow-skills, which already has tickets with
-  traps and an answer key. This also covers part of step 9.
+- **App under test:** the vet-clinic demo project of qa-workflow-skills or one of the three testbeds. All
+  of them have tickets with traps and an answer key. This also covers part of step 9.
 - **Hypothesis and decision rule, written before the first run:**
   - Hypothesis: _(to fill in)_
   - Decision rule: _(to fill in)_
