@@ -235,8 +235,9 @@ The report says what the agent decided. The trace says how: every tool it called
 the result, and how much context the model had at each call. That is what you need to audit a decision,
 for example which log line made it rule out the backend.
 
-Claude Code keeps each session as a JSONL file in its own config folder. After each stage, the triage
-copies the steps of that session to `artifacts/traces/` (`1-triage.jsonl`, then one
+Claude Code keeps each session as a JSONL file in its own config folder. When the last stage ends, or the run
+fails, the triage copies the steps of every session, not before: the agents can read `artifacts/`, and a
+stage must not find the answers of the previous one there. It clears the traces of the last run first. They go to `artifacts/traces/` (`1-triage.jsonl`, then one
 `2-bug-analysis-*.jsonl` per analyzed bug) and writes `artifacts/traces/traces.html`. The copy keeps
 only the conversation: the session file also holds account and organization ids, and `artifacts/` is
 uploaded by CI. The eval copies each case's traces to `eval/results/traces/<run>/<case>-run<n>/`, and
