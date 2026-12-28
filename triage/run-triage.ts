@@ -51,6 +51,20 @@ if (values["collect-only"]) {
 }
 console.log(`Triage of ${failures.length} failing test(s)...`);
 
+// The agents can read everything in the workdir, so a stage's trace is written only after the last stage has
+// run: the next one would find the previous answers there. The exit handler covers a run that fails halfway.
+const tracesDir = join(artifacts, "traces");
+if (!mockDir) rmSync(tracesDir, { recursive: true, force: true });
+const traces: string[] = [];
+const pendingTraces: { sessionId?: string; name: string }[] = [];
+const saveTraces = () => {
+  mkdirSync(tracesDir, { recursive: true });
+  for (const { sessionId, name } of pendingTraces.splice(0)) {
+    if (saveTrace(sessionId, join(tracesDir, `${name}.jsonl`))) traces.push(`traces/${name}.jsonl`);
+  }
+};
+process.on("exit", saveTraces);
+
 // Stage 1: triage
 // The same procedure a session's failure-triager subagent preloads. The frontmatter is for Claude Code, not for the model.
 const triagePrompt = readFileSync(join(ROOT, ".claude", "skills", "failure-triage", "SKILL.md"), "utf8").replace(/^---\n[\s\S]*?\n---\n\n/, "");
@@ -60,14 +74,7 @@ const stage1 = runClaude({
   cwd: workdir,
   mockFile: mockFile("triage"),
 });
-const tracesDir = join(artifacts, "traces");
-mkdirSync(tracesDir, { recursive: true });
-const traces: string[] = [];
-const keepTrace = (sessionId: string | undefined, name: string) => {
-  const file = saveTrace(sessionId, join(tracesDir, `${name}.jsonl`));
-  if (file) traces.push(`traces/${name}.jsonl`);
-};
-keepTrace(stage1.sessionId, "1-triage");
+pendingTraces.push({ sessionId: stage1.sessionId, name: "1-triage" });
 const triage = stage1.data as Triage;
 const models = new Set(stage1.models);
 const triageErrors = validateTriage(triage, failures);
@@ -85,12 +92,14 @@ for (const item of triage.items.filter((i) => i.category === "product_bug")) {
     mockFile: mockFile(`bug-analysis-${slug(item.testId)}`),
   });
   for (const m of stage2.models) models.add(m);
-  keepTrace(stage2.sessionId, `2-bug-analysis-${slug(item.testId)}`);
+  pendingTraces.push({ sessionId: stage2.sessionId, name: `2-bug-analysis-${slug(item.testId)}` });
   const analysis = stage2.data as BugAnalysis;
   const errors = validateBugAnalysis(analysis);
   if (errors.length) fail(`bug analysis of ${item.testId}`, errors);
   analyses.push(analysis);
 }
+
+saveTraces();
 
 // Every known bug the analyses cite must exist in the tracker.
 const known = await checkKnownBugs(analyses, trackerFromEnv());
